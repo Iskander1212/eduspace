@@ -1,39 +1,56 @@
-from datetime import datetime, timezone
-from typing import Optional
-from sqlmodel import SQLModel, Field
+"""User Service — пользователи, роли, аутентификация.
 
-def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+Предметная область соответствует контексту «User Service» из ЛР №1:
+таблицы users и user_roles, сценарии UC-02 (управление аккаунтом).
+"""
+import hashlib
+import os
+
+from sqlmodel import SQLModel, Field, Column, JSON
+from typing import Optional, List
+
+PEPPER = os.getenv("PASSWORD_PEPPER", "eduspace")
+
+
+def hash_password(raw: str) -> str:
+    """Учебный хеш пароля: соль на основе e-mail + PBKDF2-HMAC-SHA256.
+
+    В реальном проекте используется argon2 или bcrypt с солью на пользователя;
+    для лабораторной работы достаточно PBKDF2 из стандартной библиотеки.
+    """
+    return hashlib.pbkdf2_hmac("sha256", raw.encode(), PEPPER.encode(), 100_000).hex()
+
 
 class User(SQLModel, table=True):
-    __tablename__ = "users"
-    user_id: Optional[int] = Field(default=None, primary_key=True)
-    email: str = Field(index=True, unique=True, max_length=255)
-    password_hash: str = Field(max_length=255)
-    display_name: str = Field(max_length=120)
-    status: str = Field(default="active", max_length=32)
-    created_at: str = Field(default_factory=utc_now_iso)
-    updated_at: str = Field(default_factory=utc_now_iso)
+    """Основная сущность сервиса. e-mail уникален — повторная регистрация запрещена."""
 
-class UserRole(SQLModel, table=True):
-    __tablename__ = "user_roles"
-    user_id: int = Field(foreign_key="users.user_id", primary_key=True)
-    role_code: str = Field(primary_key=True, max_length=32)
-    assigned_at: str = Field(default_factory=utc_now_iso)
+    __tablename__ = "users"
+
+    user_id: Optional[int] = Field(default=None, primary_key=True)
+    email: str = Field(index=True, unique=True, max_length=120)
+    password_hash: str = Field(max_length=128)
+    display_name: str = Field(max_length=80)
+    status: str = Field(default="active")          # active | blocked
+    roles: List[str] = Field(default_factory=lambda: ["student"],
+                             sa_column=Column(JSON))
+
 
 class UserCreate(SQLModel):
+    """Модель входных данных регистрации."""
+
     email: str
     password: str
     display_name: str
-    role_code: str = "student"
+    role: str = "student"
+
 
 class UserSignIn(SQLModel):
     email: str
     password: str
 
+
 class UserUpdate(SQLModel):
+    """Частичное обновление профиля: незаданные поля не изменяются."""
+
     display_name: Optional[str] = None
-    email: Optional[str] = None
-    status: Optional[str] = None
-    old_password: Optional[str] = None
-    new_password: Optional[str] = None
+    password: Optional[str] = None

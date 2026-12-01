@@ -1,5 +1,11 @@
-venv/
 __pycache__/
-*.pyc
+*.py[cod]
+venv/
+.venv/
+env/
 *.db
-.env
+*.sqlite3
+.idea/
+.vscode/
+.DS_Store
+scenario_log.txt

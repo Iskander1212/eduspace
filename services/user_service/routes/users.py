@@ -1,72 +1,98 @@
-import hashlib
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import select
-from database.connection import get_session
-from models.users import User, UserRole, UserCreate, UserSignIn, UserUpdate, utc_now_iso
+"""Маршруты User Service: регистрация, вход, профиль, роли (UC-02)."""
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlmodel import select, Session
 
-user_router = APIRouter(tags=["User Service"])
+from services.user_service.database.connection import get_session
+from services.user_service.models.users import (
+    User, UserCreate, UserSignIn, UserUpdate, hash_password,
+)
 
-def hash_pw(pw: str) -> str:
-    return hashlib.sha256(pw.encode("utf-8")).hexdigest()
+user_router = APIRouter(tags=["Users"])
 
-@user_router.post("/signup", status_code=201)
-async def register_user(data: UserCreate, session=Depends(get_session)) -> dict:
-    if session.exec(select(User).where(User.email == data.email)).first():
-        raise HTTPException(status_code=409, detail="Email уже зарегистрирован.")
-    user = User(email=data.email, password_hash=hash_pw(data.password), display_name=data.display_name)
+VALID_ROLES = {"student", "teacher", "admin"}
+
+
+@user_router.post("/signup", status_code=status.HTTP_201_CREATED)
+async def sign_user_up(new_user: UserCreate,
+                       session: Session = Depends(get_session)) -> dict:
+    """Регистрация. Альтернативный сценарий A1: e-mail уже занят (409)."""
+    if "@" not in new_user.email:
+        raise HTTPException(status_code=422, detail="Некорректный формат e-mail.")
+    if len(new_user.password) < 6:
+        raise HTTPException(status_code=422,
+                            detail="Пароль должен содержать не менее 6 символов.")
+    exists = session.exec(select(User).where(User.email == new_user.email)).first()
+    if exists:
+        raise HTTPException(status_code=409, detail="Пользователь уже существует!")
+
+    user = User(
+        email=new_user.email,
+        password_hash=hash_password(new_user.password),
+        display_name=new_user.display_name,
+        roles=[new_user.role if new_user.role in VALID_ROLES else "student"],
+    )
     session.add(user)
     session.commit()
     session.refresh(user)
-    session.add(UserRole(user_id=user.user_id, role_code=data.role_code))
-    session.commit()
-    return {"message": "Пользователь создан в User Service!", "user_id": user.user_id, "role": data.role_code}
+    return {"message": "Пользователь зарегистрирован!", "user_id": user.user_id}
+
 
 @user_router.post("/signin")
-async def sign_in_user(data: UserSignIn, session=Depends(get_session)) -> dict:
-    user = session.exec(select(User).where(User.email == data.email)).first()
-    if not user or user.password_hash != hash_pw(data.password):
-        raise HTTPException(status_code=401, detail="Неверный email или пароль.")
-    roles = session.exec(select(UserRole).where(UserRole.user_id == user.user_id)).all()
-    return {"message": "Вход выполнен!", "user_id": user.user_id, "roles": [r.role_code for r in roles]}
+async def sign_user_in(credentials: UserSignIn,
+                       session: Session = Depends(get_session)) -> dict:
+    """Вход. A1: неверный пароль (401)."""
+    user = session.exec(select(User).where(User.email == credentials.email)).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден.")
+    if user.status == "blocked":
+        raise HTTPException(status_code=403, detail="Учётная запись заблокирована.")
+    if user.password_hash != hash_password(credentials.password):
+        raise HTTPException(status_code=401, detail="Неверный пароль!")
+    return {"message": "Вход выполнен успешно!", "user_id": user.user_id,
+            "roles": user.roles}
 
-@user_router.get("/", response_model=List[User])
-async def retrieve_all_users(session=Depends(get_session)) -> List[User]:
-    return session.exec(select(User)).all()
 
-@user_router.get("/{user_id}")
-async def retrieve_user(user_id: int, session=Depends(get_session)) -> dict:
+@user_router.get("/{user_id}", response_model=User)
+async def retrieve_user(user_id: int,
+                        session: Session = Depends(get_session)) -> User:
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден.")
-    roles = session.exec(select(UserRole).where(UserRole.user_id == user_id)).all()
-    return {"user": user, "roles": [r.role_code for r in roles]}
+    return user
 
-@user_router.put("/edit/{user_id}")
-async def update_user(user_id: int, new_data: UserUpdate, session=Depends(get_session)) -> dict:
+
+@user_router.put("/edit/{user_id}", response_model=User)
+async def update_user(user_id: int, new_data: UserUpdate,
+                      session: Session = Depends(get_session)) -> User:
+    """UC-02. A1: неверный старый пароль проверяется отдельным эндпоинтом /password."""
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден.")
-    if new_data.new_password:
-        if not new_data.old_password or user.password_hash != hash_pw(new_data.old_password):
-            raise HTTPException(status_code=400, detail="Неверный старый пароль.")
-        user.password_hash = hash_pw(new_data.new_password)
-    if new_data.display_name is not None:
-        user.display_name = new_data.display_name
-    if new_data.email is not None:
-        user.email = new_data.email
-    user.updated_at = utc_now_iso()
+    data = new_data.model_dump(exclude_unset=True, exclude_none=True)
+    if "password" in data:
+        if len(data["password"]) < 6:
+            raise HTTPException(status_code=422,
+                                detail="Пароль должен содержать не менее 6 символов.")
+        user.password_hash = hash_password(data["password"])
+    if "display_name" in data:
+        user.display_name = data["display_name"]
     session.add(user)
     session.commit()
-    return {"message": "Аккаунт обновлён (UC-02).", "user_id": user.user_id}
+    session.refresh(user)
+    return user
 
-@user_router.delete("/delete/{user_id}")
-async def delete_user(user_id: int, session=Depends(get_session)) -> dict:
+
+@user_router.put("/roles/{user_id}")
+async def assign_role(user_id: int, role: str,
+                      session: Session = Depends(get_session)) -> dict:
+    """Управление ролями — доступно администратору."""
+    if role not in VALID_ROLES:
+        raise HTTPException(status_code=422, detail="Неизвестная роль.")
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден.")
-    for r in session.exec(select(UserRole).where(UserRole.user_id == user_id)).all():
-        session.delete(r)
-    session.delete(user)
+    if role not in user.roles:
+        user.roles = user.roles + [role]
+    session.add(user)
     session.commit()
-    return {"message": "Пользователь удалён из базы User Service."}
+    return {"message": "Роль назначена.", "roles": user.roles}

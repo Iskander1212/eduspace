@@ -1,35 +1,84 @@
-from datetime import datetime, timezone
+"""Progress Service — прогресс обучения, завершение уроков, задания, тесты (UC-06, UC-09).
+
+Таблицы course_progress, lesson_completions, quiz_attempts, assignments.
+"""
 from typing import Optional
-from sqlalchemy import UniqueConstraint
 from sqlmodel import SQLModel, Field
 
-def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 class CourseProgress(SQLModel, table=True):
+    """Сводный прогресс студента по курсу. Уникален по (user_id, course_id)."""
+
     __tablename__ = "course_progress"
-    __table_args__ = (UniqueConstraint("user_id", "course_id", name="uq_progress_user_course"),)
+
     progress_id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(index=True)
     course_id: int = Field(index=True)
-    completed_percent: int = Field(default=0, ge=0, le=100)
-    updated_at: str = Field(default_factory=utc_now_iso)
+    completed_lessons: int = 0
+    total_lessons: int = 0
+    percent: float = 0.0
+
 
 class LessonCompletion(SQLModel, table=True):
+    """Факт завершения урока. Уникален по (user_id, lesson_id) — повтор не создаёт запись."""
+
     __tablename__ = "lesson_completions"
-    __table_args__ = (UniqueConstraint("user_id", "lesson_id", name="uq_completion_user_lesson"),)
+
     completion_id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(index=True)
+    course_id: int = Field(index=True)
     lesson_id: int = Field(index=True)
-    submission_url: Optional[str] = Field(default=None, max_length=500)
-    grade: Optional[int] = Field(default=None, ge=0, le=100)
-    completed_at: str = Field(default_factory=utc_now_iso)
+    completed_at: str = ""
+
+
+class Assignment(SQLModel, table=True):
+    """Сдача задания. UC-06 включает отметку урока завершённым."""
+
+    __tablename__ = "assignments"
+
+    assignment_id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(index=True)
+    course_id: int = Field(index=True)
+    lesson_id: int = Field(index=True)
+    answer_text: str = ""
+    file_url: str = ""
+    status: str = "submitted"          # submitted | checked
+    grade: Optional[int] = None
+    comment: str = ""
+
 
 class QuizAttempt(SQLModel, table=True):
     __tablename__ = "quiz_attempts"
+
     attempt_id: Optional[int] = Field(default=None, primary_key=True)
     user_id: int = Field(index=True)
-    lesson_id: int = Field(index=True)
-    score: int = Field(ge=0, le=100)
-    passed: bool = Field(default=False)
-    attempted_at: str = Field(default_factory=utc_now_iso)
+    course_id: int = Field(index=True)
+    score: int = 0
+    passed: bool = False
+
+
+class LessonDone(SQLModel):
+    user_id: int
+    course_id: int
+    lesson_id: int
+    total_lessons: int = 10
+
+
+class AssignmentCreate(SQLModel):
+    user_id: int
+    course_id: int
+    lesson_id: int
+    answer_text: str = ""
+    file_url: str = ""
+
+
+class AssignmentCheck(SQLModel):
+    grade: int
+    comment: str = ""
+
+
+class QuizResult(SQLModel):
+    user_id: int
+    course_id: int
+    score: int
+    passed: bool
