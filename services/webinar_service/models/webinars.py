@@ -1,39 +1,36 @@
-"""Webinar Service — вебинары и регистрация участников (UC-05, UC-08).
+"""Webinar Service на MongoDB — вебинары и регистрация участников (UC-05).
 
-В ЛР №1 для этого сервиса выбрана MongoDB: документ вебинара хранит участников
-вложенным массивом. Здесь та же логика воспроизведена на SQLModel — массив
-attendees сериализуется в JSON-колонку.
+В ЛР №1 этот контекст изначально проектировался под документную БД: список
+участников attendees хранится вложенным массивом в документе вебинара.
 """
-from typing import Optional, List
-from sqlmodel import SQLModel, Field, Column, JSON
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from beanie import Document
+from pydantic import BaseModel, Field
 
 
-class Webinar(SQLModel, table=True):
-    __tablename__ = "webinars"
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    webinar_id: Optional[int] = Field(default=None, primary_key=True)
-    course_id: int = Field(index=True)          # внешняя ссылка на Course Service
-    host_user_id: int = Field(index=True)       # внешняя ссылка на User Service
-    title: str = Field(max_length=120)
-    starts_at: str = ""                         # ISO-8601
+
+class Webinar(Document):
+    course_id: str
+    host_user_id: str
+    title: str
+    starts_at: str = ""
     ends_at: str = ""
-    status: str = "planned"                     # planned | live | finished
+    status: str = "planned"                 # planned | live | finished
     capacity: int = 100
     meeting_url: str = ""
-    attendees: List[dict] = Field(default_factory=list,
-                                  sa_column=Column(JSON))
+    attendees: List[str] = []               # ObjectId зарегистрированных
+    created_at: str = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "webinars"
 
 
-class WebinarCreate(SQLModel):
-    course_id: int
-    host_user_id: int
-    title: str
-    starts_at: str
-    ends_at: str = ""
-    capacity: int = 100
-
-
-class WebinarUpdate(SQLModel):
+class WebinarUpdate(BaseModel):
     title: Optional[str] = None
     starts_at: Optional[str] = None
     ends_at: Optional[str] = None
@@ -41,5 +38,5 @@ class WebinarUpdate(SQLModel):
     meeting_url: Optional[str] = None
 
 
-class RegistrationRequest(SQLModel):
-    user_id: int
+class JoinRequest(BaseModel):
+    user_id: str

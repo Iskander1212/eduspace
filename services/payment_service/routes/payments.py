@@ -1,104 +1,88 @@
-"""Маршруты Payment Service: создание платежа, подтверждение, возврат, история.
-
-Внешний Платёжный шлюз эмулируется функцией call_gateway(): в ЛР №1 он показан
-на диаграмме как актёр со стереотипом «system». Тестовые карты:
-  4276 5000 1234 5678 — успех, 4000 0000 0000 0002 — отказ.
-"""
+"""Маршруты Payment Service (MongoDB): оплата, идемпотентность, возврат."""
+import uuid
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlmodel import select, Session
+from beanie import PydanticObjectId
+from fastapi import APIRouter, HTTPException
 
-from services.payment_service.database.connection import get_session
+from services.payment_service.database.connection import Database
 from services.payment_service.models.payments import (
-    Payment, Refund, PaymentCreate, RefundCreate,
+    Payment, PaymentCreate, RefundCreate, RefundItem,
 )
 
-payment_router = APIRouter(tags=["Payments"])
+payment_router = APIRouter(tags=["Payment Service (MongoDB)"])
+payment_database = Database(Payment)
 
-DECLINE_CARD = "4000000000000002"
-
-
-def normalize(card_number: str) -> str:
-    return card_number.replace(" ", "")
+DECLINE_CARD = "4000 0000 0000 0002"        # тестовая карта: отказ шлюза
+SUCCESS_CARDS = {"4276 5000 1234 5678", "4242 4242 4242 4242"}
 
 
-def call_gateway(amount_minor: int, card_number: str) -> tuple[bool, str]:
-    """Эмуляция внешнего платёжного шлюза.
-
-    Возвращает (успех, идентификатор платежа у провайдера).
-    """
-    if normalize(card_number) == DECLINE_CARD:
-        return False, ""
-    return True, f"prov_{abs(hash((amount_minor, card_number))) % 10**10}"
-
-
-@payment_router.post("/create", status_code=status.HTTP_201_CREATED)
-async def create_payment(request: PaymentCreate,
-                         session: Session = Depends(get_session)) -> dict:
-    """UC-04. A1: Платёжный шлюз возвращает отказ — платёж сохраняется как failed."""
-    if request.amount_minor <= 0:
-        raise HTTPException(status_code=422, detail="Сумма должна быть больше нуля.")
-
-    key = f"{request.user_id}:{request.order_id}"
-    existing = session.exec(
-        select(Payment).where(Payment.idempotency_key == key)
-    ).first()
-    if existing:                            # идемпотентность: платёж уже создавался
+@payment_router.post("/create", status_code=201)
+async def create_payment(payload: PaymentCreate) -> dict:
+    """Оплата заказа. A2 — повтор с тем же idempotency_key не создаёт второй документ."""
+    key = payload.idempotency_key or payload.order_id
+    existing = await Payment.find_one(Payment.idempotency_key == key)
+    if existing:
         return {"message": "Платёж уже создан (идемпотентный повтор).",
-                "payment_id": existing.payment_id, "status": existing.status}
+                "payment_id": str(existing.id), "status": existing.status}
 
-    ok, provider_id = call_gateway(request.amount_minor, request.card_number)
+    card = (payload.card_number or "").replace(" ", "")
+    declined = card.endswith("0002")
     payment = Payment(
-        user_id=request.user_id, order_id=request.order_id,
-        provider_payment_id=provider_id, amount_minor=request.amount_minor,
-        currency=request.currency,
-        status="succeeded" if ok else "failed",
+        user_id=payload.user_id,
+        order_id=payload.order_id,
+        amount_minor=payload.amount_minor,
+        currency=payload.currency,
         idempotency_key=key,
+        status="failed" if declined else "succeeded",
+        provider_payment_id="" if declined else "prov_" + uuid.uuid4().hex[:10],
     )
-    session.add(payment)
-    session.commit()
-    session.refresh(payment)
-
-    if not ok:
+    await payment_database.save(payment)
+    if declined:
         raise HTTPException(status_code=402, detail="Платёж отклонён провайдером.")
-
-    return {"message": "Оплата проведена.", "payment_id": payment.payment_id,
+    return {"message": "Оплата проведена.", "payment_id": str(payment.id),
             "status": payment.status}
 
 
-@payment_router.get("/{payment_id}", response_model=Payment)
-async def retrieve_payment(payment_id: int,
-                           session: Session = Depends(get_session)) -> Payment:
-    payment = session.get(Payment, payment_id)
+@payment_router.get("/{id}", response_model=Payment)
+async def get_payment(id: PydanticObjectId) -> Payment:
+    payment = await payment_database.get(id)
     if not payment:
-        raise HTTPException(status_code=404, detail="Платёж не найден.")
+        raise HTTPException(status_code=404, detail="Платёж не найден в MongoDB.")
     return payment
 
 
 @payment_router.get("/history/{user_id}", response_model=List[Payment])
-async def payment_history(user_id: int,
-                          session: Session = Depends(get_session)) -> List[Payment]:
-    return session.exec(select(Payment).where(Payment.user_id == user_id)).all()
+async def payment_history(user_id: str) -> List[Payment]:
+    """История платежей пользователя (фильтр по вложенному полю user_id)."""
+    return await Payment.find(Payment.user_id == user_id).to_list()
 
 
-@payment_router.post("/refund", status_code=status.HTTP_201_CREATED)
-async def create_refund(request: RefundCreate,
-                        session: Session = Depends(get_session)) -> dict:
-    """Оформление возврата включает возврат у провайдера (include)."""
-    payment = session.get(Payment, request.payment_id)
+@payment_router.post("/{id}/refund")
+async def refund_payment(id: PydanticObjectId, body: RefundCreate) -> dict:
+    """Возврат средств: A3 — повторный возврат по тому же платежу запрещён (409)."""
+    payment = await payment_database.get(id)
     if not payment:
-        raise HTTPException(status_code=404, detail="Платёж не найден.")
+        raise HTTPException(status_code=404, detail="Платёж не найден в MongoDB.")
     if payment.status != "succeeded":
         raise HTTPException(status_code=409,
                             detail="Возврат возможен только по успешному платежу.")
-
-    refund = Refund(payment_id=payment.payment_id, amount_minor=payment.amount_minor,
-                    status="succeeded", reason=request.reason)
+    if payment.refunds:
+        raise HTTPException(status_code=409,
+                            detail="Возврат по этому платежу уже выполнен.")
+    payment.refunds.append(RefundItem(
+        refund_id="ref_" + uuid.uuid4().hex[:8],
+        amount_minor=payment.amount_minor,
+        reason=body.reason or "Возврат по запросу студента",
+    ))
     payment.status = "refunded"
-    session.add(refund)
-    session.add(payment)
-    session.commit()
-    session.refresh(refund)
-    return {"message": "Возврат выполнен.", "refund_id": refund.refund_id,
-            "status": refund.status}
+    await payment.save()
+    return {"message": "Возврат выполнен.", "refund_id": payment.refunds[0].refund_id,
+            "status": "succeeded"}
+
+
+@payment_router.delete("/delete/{id}")
+async def delete_payment(id: PydanticObjectId) -> dict:
+    if not await payment_database.delete(id):
+        raise HTTPException(status_code=404, detail="Платёж не найден в MongoDB.")
+    return {"message": "Платёж удалён из MongoDB."}

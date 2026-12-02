@@ -1,70 +1,47 @@
-"""Course Service — каталог, модули, уроки, записи на курс.
+"""Course Service на MongoDB — каталог курсов (UC-01, UC-03, UC-07).
 
-Соответствует контексту «Course Service» из ЛР №1:
-courses, course_modules, lessons, enrollments. Сценарии UC-01, UC-03, UC-07, UC-10.
+Уроки и записанные слушатели хранятся не в отдельных таблицах, а вложенными
+списками внутри документа курса — это главное отличие документной модели
+от реляционной схемы из ЛР №2.
 """
-from typing import Optional, List
-from sqlmodel import SQLModel, Field
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from beanie import Document
+from pydantic import BaseModel, Field
 
 
-class Course(SQLModel, table=True):
-    __tablename__ = "courses"
-
-    course_id: Optional[int] = Field(default=None, primary_key=True)
-    owner_user_id: int = Field(index=True)      # внешняя ссылка на User Service, без FK
-    title: str = Field(max_length=120)
-    description: str = ""
-    price_minor: int = 0                        # цена в копейках, 0 — бесплатный
-    currency: str = "RUB"
-    status: str = "draft"                       # draft | published | rejected
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-class CourseCreate(SQLModel):
-    owner_user_id: int
+class LessonItem(BaseModel):
+    title: str
+    content_url: str = ""
+    position: int = 1
+
+
+class Course(Document):
+    owner_user_id: str                      # ObjectId пользователя-автора
     title: str
     description: str = ""
-    price_minor: int = 0
+    price_minor: int = 0                    # цена в копейках, 0 — бесплатный
     currency: str = "RUB"
+    status: str = "draft"                   # draft | published
+    lessons: List[LessonItem] = []
+    enrolled_users: List[str] = []          # ObjectId записанных студентов
+    created_at: str = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "courses"
 
 
-class CourseUpdate(SQLModel):
+class CourseUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     price_minor: Optional[int] = None
     status: Optional[str] = None
 
 
-class Module(SQLModel, table=True):
-    __tablename__ = "course_modules"
-
-    module_id: Optional[int] = Field(default=None, primary_key=True)
-    course_id: int = Field(index=True)
-    title: str = Field(max_length=120)
-    position: int = 1
-
-
-class Lesson(SQLModel, table=True):
-    __tablename__ = "lessons"
-
-    lesson_id: Optional[int] = Field(default=None, primary_key=True)
-    course_id: int = Field(index=True)
-    module_id: int = Field(index=True)
-    title: str = Field(max_length=120)
-    content_url: str = ""
-    duration_min: int = 0
-
-
-class Enrollment(SQLModel, table=True):
-    """Запись на курс. Уникальность (course_id, user_id) исключает повторную запись."""
-
-    __tablename__ = "enrollments"
-
-    enrollment_id: Optional[int] = Field(default=None, primary_key=True)
-    course_id: int = Field(index=True)
-    user_id: int = Field(index=True)
-    status: str = "pending"                    # pending | active | cancelled
-
-
-class EnrollmentCreate(SQLModel):
-    course_id: int
-    user_id: int
+class EnrollRequest(BaseModel):
+    user_id: str

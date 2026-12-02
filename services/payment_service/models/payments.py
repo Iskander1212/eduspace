@@ -1,43 +1,51 @@
-"""Payment Service — платежи и возвраты (UC-04).
+"""Payment Service на MongoDB — платежи и возвраты (UC-04).
 
-Таблицы payments и refunds. Идемпотентность обеспечивается полем
-idempotency_key с ограничением UNIQUE — повторный запрос не создаёт второй платёж.
+Документ payment хранит результаты операций и ключ идемпотентности.
+Возвраты хранятся вложенным списком в том же документе платежа: отдельная
+коллекция refunds в документной модели не нужна.
 """
-from typing import Optional
-from sqlmodel import SQLModel, Field
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from beanie import Document
+from pydantic import BaseModel, Field
 
 
-class Payment(SQLModel, table=True):
-    __tablename__ = "payments"
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    payment_id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(index=True)
-    order_id: str = Field(index=True)
+
+class RefundItem(BaseModel):
+    refund_id: str
+    amount_minor: int
+    status: str = "succeeded"
+    reason: str = ""
+    created_at: str = Field(default_factory=utc_now)
+
+
+class Payment(Document):
+    user_id: str
+    order_id: str
     provider_payment_id: str = ""
     amount_minor: int
     currency: str = "RUB"
-    status: str = "pending"                 # pending | succeeded | failed | refunded
-    idempotency_key: str = Field(unique=True, index=True)
-
-
-class Refund(SQLModel, table=True):
-    __tablename__ = "refunds"
-
-    refund_id: Optional[int] = Field(default=None, primary_key=True)
-    payment_id: int = Field(index=True)
-    amount_minor: int
     status: str = "pending"                 # pending | succeeded | failed
-    reason: str = ""
+    idempotency_key: str
+    refunds: List[RefundItem] = []
+    created_at: str = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "payments"
 
 
-class PaymentCreate(SQLModel):
-    user_id: int
+class PaymentCreate(BaseModel):
+    user_id: str
     order_id: str
     amount_minor: int
     currency: str = "RUB"
     card_number: str = "4276 5000 1234 5678"   # тестовая карта: успех
+    idempotency_key: Optional[str] = None
 
 
-class RefundCreate(SQLModel):
-    payment_id: int
+class RefundCreate(BaseModel):
     reason: str = ""

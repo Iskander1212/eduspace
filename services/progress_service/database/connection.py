@@ -1,20 +1,60 @@
-"""Подключение к базе данных Progress Service."""
-from sqlmodel import SQLModel, Session, create_engine
+"""Подключение к MongoDB и универсальный класс Database (по образцу ПЗ №8).
+
+Асинхронный драйвер PyMongo (AsyncMongoClient) + ODM Beanie. Каждый микросервис работает со своей
+базой (Database-per-Service), поэтому строка подключения задаётся переменной
+окружения DATABASE_URL и по умолчанию указывает на eduspace_progress.
+"""
+import os
+from typing import Any, List
+
+from beanie import PydanticObjectId, init_beanie
+from pymongo import AsyncMongoClient
+from pydantic import BaseModel
+
 from services.progress_service.models.progress import (
-    CourseProgress, LessonCompletion, Assignment, QuizAttempt,
+    Assignment, CourseProgress, QuizAttempt,
 )
 
-database_file = "eduspace_progress.db"
-database_connection_string = f"sqlite:///{database_file}"
-connect_args = {"check_same_thread": False}
-engine_url = create_engine(database_connection_string, echo=True,
-                           connect_args=connect_args)
+DATABASE_URL = os.getenv("DATABASE_URL", "mongodb://localhost:27017/eduspace_progress")
 
 
-def conn():
-    SQLModel.metadata.create_all(engine_url)
+async def init_db() -> None:
+    """Создание асинхронного клиента и инициализация Beanie при старте."""
+    client = AsyncMongoClient(DATABASE_URL)
+    await init_beanie(
+        database=client.get_default_database(),
+        document_models=[CourseProgress, Assignment, QuizAttempt],
+    )
 
 
-def get_session():
-    with Session(engine_url) as session:
-        yield session
+class Database:
+    """Обёртка над Beanie: единый набор CRUD-операций для всех сервисов."""
+
+    def __init__(self, model):
+        self.model = model
+
+    async def save(self, document) -> Any:
+        return await document.create()
+
+    async def get(self, id: PydanticObjectId) -> Any:
+        doc = await self.model.get(id)
+        return doc if doc else False
+
+    async def get_all(self) -> List[Any]:
+        return await self.model.find_all().to_list()
+
+    async def update(self, id: PydanticObjectId, body: BaseModel) -> Any:
+        data = body.model_dump(exclude_none=True)
+        doc = await self.get(id)
+        if not doc:
+            return False
+        if data:
+            await doc.update({"$set": data})
+        return await self.get(id)
+
+    async def delete(self, id: PydanticObjectId) -> bool:
+        doc = await self.get(id)
+        if not doc:
+            return False
+        await doc.delete()
+        return True
