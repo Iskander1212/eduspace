@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Каталог курсов — EduSpace{% endblock %}
+{% block content %}
+<h1>Каталог курсов</h1>
+<p class="lead">Показаны только опубликованные курсы. Всего в каталоге: {{ total }}.</p>
+
+<form method="get" action="/ui/catalog" class="form-box" style="max-width:100%;margin-bottom:20px">
+  <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+    <div class="field" style="flex:2;min-width:220px;margin-bottom:0">
+      <label for="search">Поиск по названию</label>
+      <input id="search" name="search" value="{{ search }}" placeholder="например, Python">
+    </div>
+    <div class="field" style="flex:1;min-width:170px;margin-bottom:0">
+      <label for="max_price">Цена не выше, коп.</label>
+      <input id="max_price" name="max_price" value="{{ max_price }}" type="number">
+      <div class="hint">−1 — без ограничения</div>
+    </div>
+    <button class="btn btn-primary" type="submit">Найти</button>
+  </div>
+</form>
+
+{% if empty %}
+  <div class="empty">
+    По запросу ничего не найдено. Это альтернативный поток A1 сценария UC-01:
+    сервис возвращает пустой список, интерфейс показывает заглушку.
+  </div>
+{% else %}
+  <div class="grid">
+    {% for c in courses %}
+      <div class="card">
+        <h3><a href="/ui/course/{{ c.course_id }}">{{ c.title }}</a></h3>
+        <p>{{ c.description or 'Описание не заполнено.' }}</p>
+        <div class="meta">
+          {% if c.price_minor == 0 %}
+            <span class="badge free">бесплатно</span>
+          {% else %}
+            <span class="badge price">{{ '%.2f'|format(c.price_minor / 100) }} ₽</span>
+          {% endif %}
+          <span class="badge">{{ c.currency }}</span>
+          <span class="badge">курс №{{ c.course_id }}</span>
+        </div>
+        <a class="btn btn-accent" href="/ui/course/{{ c.course_id }}">Открыть карточку</a>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,110 @@
+name: eduspace
+
+x-service: &service
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: eduspace-service:latest
+  restart: unless-stopped
+  networks:
+    - eduspace-net
+
+services:
+  user:
+    <<: *service
+    build:
+      context: .
+      args:
+        SERVICE: user
+        PORT: 8001
+    container_name: eduspace-user
+    ports:
+      - "8001:8001"
+    volumes:
+      - users-data:/data
+
+  course:
+    <<: *service
+    build:
+      context: .
+      args:
+        SERVICE: course
+        PORT: 8002
+    container_name: eduspace-course
+    ports:
+      - "8002:8002"
+    volumes:
+      - courses-data:/data
+    depends_on:
+      - payment
+
+  webinar:
+    <<: *service
+    build:
+      context: .
+      args:
+        SERVICE: webinar
+        PORT: 8003
+    container_name: eduspace-webinar
+    ports:
+      - "8003:8003"
+    volumes:
+      - webinars-data:/data
+
+  payment:
+    <<: *service
+    build:
+      context: .
+      args:
+        SERVICE: payment
+        PORT: 8004
+    container_name: eduspace-payment
+    ports:
+      - "8004:8004"
+    volumes:
+      - payments-data:/data
+
+  progress:
+    <<: *service
+    build:
+      context: .
+      args:
+        SERVICE: progress
+        PORT: 8005
+    container_name: eduspace-progress
+    ports:
+      - "8005:8005"
+    volumes:
+      - progress-data:/data
+
+  ui:
+    <<: *service
+    build:
+      context: .
+      args:
+        SERVICE: ui
+        PORT: 8006
+    container_name: eduspace-ui
+    ports:
+      - "8006:8006"
+    environment:
+      # внутри сети Compose сервисы адресуются по именам служб
+      USER_URL: http://user:8001
+      COURSE_URL: http://course:8002
+      PAYMENT_URL: http://payment:8004
+      PROGRESS_URL: http://progress:8005
+    depends_on:
+      - user
+      - course
+      - progress
+
+networks:
+  eduspace-net:
+    driver: bridge
+
+volumes:
+  users-data:
+  courses-data:
+  webinars-data:
+  payments-data:
+  progress-data:

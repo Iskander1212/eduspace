@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Прогресс по курсу — EduSpace{% endblock %}
+{% block content %}
+<p><a href="/ui/course/{{ course_id }}">← карточка курса</a></p>
+<h1>Мой прогресс по курсу №{{ course_id }}</h1>
+<p class="lead">Данные получены из Progress Service (порт 8005) запросом
+   GET /progress/{{ user_id }}/{{ course_id }}.</p>
+
+{% if progress %}
+  <div class="grid" style="margin-bottom:22px">
+    <div class="card">
+      <h3>{{ progress.percent }} %</h3>
+      <p>Пройдено {{ progress.completed_lessons }} из {{ progress.total_lessons }} уроков.</p>
+      <div style="height:9px;background:#E5E7EB;border-radius:6px;overflow:hidden">
+        <div style="height:100%;width:{{ progress.percent }}%;background:#10B981"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Слушатель №{{ progress.user_id }}</h3>
+      <p>Сводная запись course_progress, уникальная по паре
+         (user_id, course_id).</p>
+      <span class="badge">progress_id = {{ progress.progress_id }}</span>
+    </div>
+  </div>
+{% else %}
+  <div class="empty">Прогресс ещё не создан: слушатель не завершил ни одного урока.</div>
+{% endif %}
+
+<h2>Уроки курса</h2>
+{% if lessons %}
+  <table>
+    <tr><th style="width:90px">Урок</th><th>Название</th><th style="width:210px">Действие</th></tr>
+    {% for l in lessons %}
+      <tr>
+        <td>{{ l.lesson_id }}</td>
+        <td>{{ l.title }}</td>
+        <td>
+          <form method="post" action="/ui/progress/lesson">
+            <input type="hidden" name="user_id" value="{{ user_id }}">
+            <input type="hidden" name="course_id" value="{{ course_id }}">
+            <input type="hidden" name="lesson_id" value="{{ l.lesson_id }}">
+            <input type="hidden" name="total_lessons" value="{{ lessons|length }}">
+            <button class="btn btn-primary" type="submit" style="padding:7px 14px;font-size:13px">
+              Отметить завершённым
+            </button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+  </table>
+{% else %}
+  <div class="empty">В курсе нет уроков.</div>
+{% endif %}
+{% endblock %}

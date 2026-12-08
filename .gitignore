@@ -9,3 +9,6 @@ env/
 .vscode/
 .DS_Store
 scenario_log.txt
+.pytest_cache/
+htmlcov/
+.coverage

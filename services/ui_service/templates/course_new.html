@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Новый курс — EduSpace{% endblock %}
+{% block content %}
+<h1>Создание курса</h1>
+<p class="lead">Сценарий UC-07. Курс создаётся в состоянии <code>draft</code>
+   и становится виден в каталоге только после публикации (UC-10).</p>
+
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+
+<div class="form-box">
+  <form method="post" action="/ui/courses/new">
+    <div class="field">
+      <label for="owner_user_id">Идентификатор автора</label>
+      <input id="owner_user_id" name="owner_user_id" type="number"
+             value="{{ form.owner_user_id if form else (user.user_id if user else 2) }}">
+      <div class="hint">Внешняя ссылка на User Service; межбазовый FK не создаётся.</div>
+    </div>
+    <div class="field">
+      <label for="title">Название курса</label>
+      <input id="title" name="title" value="{{ form.title if form else '' }}"
+             placeholder="Основы сетевых технологий" required>
+    </div>
+    <div class="field">
+      <label for="description">Описание</label>
+      <textarea id="description" name="description" rows="4">{{ form.description if form else '' }}</textarea>
+    </div>
+    <div class="field">
+      <label for="price_minor">Цена, копеек (0 — бесплатный)</label>
+      <input id="price_minor" name="price_minor" type="number"
+             value="{{ form.price_minor if form else 0 }}">
+    </div>
+    <button class="btn btn-primary" type="submit">Создать курс</button>
+  </form>
+</div>
+{% endblock %}

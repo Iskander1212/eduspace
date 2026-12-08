@@ -1,0 +1,18 @@
+# виртуальные окружения и кэши
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.coverage
+htmlcov
+
+# локальные базы SQLite и журналы прогонов
+*.db
+scenario_log.txt
+
+# служебные каталоги разработки
+.git
+.github
+tools
+eduspace_run

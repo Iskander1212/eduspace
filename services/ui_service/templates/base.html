@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}EduSpace{% endblock %}</title>
+<style>
+  :root{
+    --primary:#1E3A8A; --primary-dark:#172554; --accent:#F59E0B;
+    --bg:#F3F4F6; --card:#FFFFFF; --text:#1F2937; --muted:#6B7280;
+    --border:#E5E7EB; --ok:#10B981; --warn:#F59E0B; --err:#DC2626;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Segoe UI',Roboto,system-ui,sans-serif;background:var(--bg);
+       color:var(--text);font-size:15px;line-height:1.55}
+  a{color:var(--primary);text-decoration:none}
+  .hdr{background:var(--primary);color:#fff;box-shadow:0 4px 6px rgba(16,24,40,.07)}
+  .hdr .bar{max-width:1160px;margin:0 auto;padding:13px 22px;display:flex;
+            align-items:center;gap:18px;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;color:#fff}
+  .mark{width:34px;height:34px;border-radius:9px;background:var(--accent);
+        display:grid;place-items:center;color:#231A02;font-size:17px;font-weight:800}
+  .nav{display:flex;gap:6px;align-items:center}
+  .nav a{color:#C7D2E8;font-size:14px;padding:7px 13px;border-radius:8px}
+  .nav a:hover{background:rgba(255,255,255,.1);color:#fff}
+  .nav a.on{background:#fff;color:var(--primary);font-weight:600}
+  .who{font-size:13px;color:#C7D2E8}
+  .wrap{max-width:1160px;margin:0 auto;padding:26px 22px 60px}
+  h1{font-size:25px;color:var(--primary);margin-bottom:6px}
+  h2{font-size:19px;color:var(--primary);margin:22px 0 10px}
+  .lead{color:var(--muted);font-size:14px;margin-bottom:18px}
+  .flash{padding:12px 16px;border-radius:10px;margin-bottom:18px;font-size:14px;
+         border-left:4px solid}
+  .flash.success{background:#ECFDF5;border-color:var(--ok);color:#065F46}
+  .flash.warning{background:#FFFBEB;border-color:var(--warn);color:#92400E}
+  .flash.info{background:#EFF6FF;border-color:#3B82F6;color:#1E40AF}
+  .flash.error{background:#FEF2F2;border-color:var(--err);color:#991B1B}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(318px,1fr));gap:18px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;
+        padding:18px 20px;box-shadow:0 1px 2px rgba(16,24,40,.06);
+        display:flex;flex-direction:column;gap:10px}
+  .card h3{font-size:17px;color:var(--primary)}
+  .card p{font-size:14px;color:var(--muted)}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;align-items:center}
+  .badge{background:#E8EDF9;color:var(--primary);padding:3px 10px;border-radius:20px;
+         font-weight:600}
+  .badge.price{background:#FEF3C7;color:#92400E}
+  .badge.free{background:#ECFDF5;color:#065F46}
+  .badge.draft{background:#F3F4F6;color:#6B7280}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;
+       font-weight:600;font-size:14px;padding:10px 18px;border-radius:10px;
+       border:none;cursor:pointer;font-family:inherit}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-primary:hover{background:var(--primary-dark)}
+  .btn-accent{background:var(--accent);color:#231A02}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13.5px;font-weight:600;margin-bottom:5px}
+  .field input,.field textarea,.field select{width:100%;padding:10px 12px;
+       border:1px solid var(--border);border-radius:9px;font-family:inherit;font-size:14.5px}
+  .field input:focus,.field textarea:focus{outline:2px solid rgba(30,58,138,.3);
+       border-color:var(--primary)}
+  .hint{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .form-box{background:var(--card);border:1px solid var(--border);border-radius:14px;
+            padding:24px;max-width:520px}
+  table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;
+        overflow:hidden;font-size:14px}
+  th{background:#E8EDF5;text-align:left;padding:11px 14px;font-weight:600}
+  td{padding:10px 14px;border-top:1px solid var(--border)}
+  .empty{background:var(--card);border:1px dashed var(--border);border-radius:14px;
+         padding:34px;text-align:center;color:var(--muted)}
+  .err-page{text-align:center;padding:60px 20px}
+  .err-code{font-size:64px;font-weight:800;color:var(--primary);line-height:1}
+  .foot{text-align:center;color:var(--muted);font-size:12.5px;padding:22px}
+</style>
+</head>
+<body>
+<header class="hdr">
+  <div class="bar">
+    <a class="brand" href="/ui/catalog"><span class="mark">E</span>EduSpace</a>
+    <nav class="nav">
+      <a href="/ui/catalog" class="{% if page == 'catalog' %}on{% endif %}">Каталог курсов</a>
+      <a href="/ui/courses/new" class="{% if page == 'new_course' %}on{% endif %}">Создать курс</a>
+      <a href="/ui/signup" class="{% if page == 'signup' %}on{% endif %}">Регистрация</a>
+      <a href="/ui/signin" class="{% if page == 'signin' %}on{% endif %}">Вход</a>
+      {% if user %}<a href="/ui/logout">Выход</a>{% endif %}
+    </nav>
+    <div class="who">
+      {% if user %}{{ user.email }}{% else %}гость{% endif %}
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  {% if flash_text %}
+    <div class="flash {{ flash_kind }}">{{ flash_text }}</div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</div>
+
+<div class="foot">EduSpace · демонстрационный стенд, 2026</div>
+</body>
+</html>

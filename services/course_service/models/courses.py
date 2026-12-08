@@ -68,3 +68,5 @@ class Enrollment(SQLModel, table=True):
 class EnrollmentCreate(SQLModel):
     course_id: int
     user_id: int
+    # реквизиты не сохраняются в БД курса: значение передаётся в Payment Service
+    card_number: str = "4276 5000 1234 5678"

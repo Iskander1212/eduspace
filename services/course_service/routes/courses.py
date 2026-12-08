@@ -1,4 +1,5 @@
 """Маршруты Course Service: каталог (UC-01), карточка, запись (UC-03), создание (UC-07)."""
+import os
 from typing import List
 
 import httpx
@@ -12,8 +13,12 @@ from services.course_service.models.courses import (
 
 course_router = APIRouter(tags=["Courses"])
 
-PAYMENT_URL = "http://127.0.0.1:8004"      # Payment Service
-USER_URL = "http://127.0.0.1:8001"         # User Service
+PAYMENT_URL = os.getenv("PAYMENT_URL", "http://127.0.0.1:8004")   # Payment Service
+USER_URL = os.getenv("USER_URL", "http://127.0.0.1:8001")         # User Service
+
+# Один переиспользуемый HTTP-клиент: соединения не создаются на каждый запрос.
+# В тестах подменяется транспортом ASGITransport — сеть не задействуется.
+CLIENT = httpx.AsyncClient(timeout=5.0)
 
 
 @course_router.post("/new", status_code=status.HTTP_201_CREATED)
@@ -73,6 +78,28 @@ async def add_module(course_id: int, title: str, position: int = 1,
     return {"message": "Модуль добавлен.", "module_id": module.module_id}
 
 
+@course_router.post("/{course_id}/lesson", status_code=status.HTTP_201_CREATED)
+async def add_lesson(course_id: int, title: str, module_id: int,
+                     duration_min: int = 0, content_url: str = "",
+                     session: Session = Depends(get_session)) -> dict:
+    """Наполнение курса учебным материалом (UC-07: автор добавляет уроки).
+
+    A1: модуль не принадлежит курсу — 404, урок не создаётся.
+    """
+    if not session.get(Course, course_id):
+        raise HTTPException(status_code=404, detail="Курс не найден.")
+    module = session.get(Module, module_id)
+    if not module or module.course_id != course_id:
+        raise HTTPException(status_code=404,
+                            detail="Модуль не найден в этом курсе.")
+    lesson = Lesson(course_id=course_id, module_id=module_id, title=title,
+                    duration_min=duration_min, content_url=content_url)
+    session.add(lesson)
+    session.commit()
+    session.refresh(lesson)
+    return {"message": "Урок добавлен.", "lesson_id": lesson.lesson_id}
+
+
 @course_router.put("/publish/{course_id}", response_model=Course)
 async def publish_course(course_id: int,
                          session: Session = Depends(get_session)) -> Course:
@@ -122,13 +149,13 @@ async def enroll_on_course(request: EnrollmentCreate,
 
     order_id = f"order-{enrollment.enrollment_id}"
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.post(f"{PAYMENT_URL}/payment/create", json={
-                "user_id": request.user_id,
-                "order_id": order_id,
-                "amount_minor": course.price_minor,
-                "currency": course.currency,
-            })
+        response = await CLIENT.post(f"{PAYMENT_URL}/payment/create", json={
+            "user_id": request.user_id,
+            "order_id": order_id,
+            "amount_minor": course.price_minor,
+            "currency": course.currency,
+            "card_number": request.card_number,
+        })
     except httpx.HTTPError:
         raise HTTPException(status_code=503,
                             detail="Payment Service недоступен, попробуйте позже.")

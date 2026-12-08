@@ -3,10 +3,13 @@
 В ЛР №1 для этого сервиса заявлен PostgreSQL; в лабораторной работе используется
 SQLite — строка подключения меняется одной константой, схема и код остаются те же.
 """
+import os
+
 from sqlmodel import SQLModel, Session, create_engine
 from services.user_service.models.users import User
 
-database_file = "eduspace_users.db"
+database_file = os.path.join(os.getenv("DATABASE_DIR", "."),
+                             "eduspace_users.db")
 database_connection_string = f"sqlite:///{database_file}"
 connect_args = {"check_same_thread": False}
 engine_url = create_engine(database_connection_string, echo=True,

@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}{{ course.title }} — EduSpace{% endblock %}
+{% block content %}
+<p><a href="/ui/catalog">← вернуться в каталог</a></p>
+<h1>{{ course.title }}</h1>
+<p class="lead">{{ course.description or 'Описание не заполнено.' }}</p>
+
+<div class="meta" style="margin-bottom:18px">
+  {% if course.status == 'published' %}
+    <span class="badge">опубликован</span>
+  {% else %}
+    <span class="badge draft">{{ course.status }}</span>
+  {% endif %}
+  {% if course.price_minor == 0 %}
+    <span class="badge free">бесплатно</span>
+  {% else %}
+    <span class="badge price">{{ '%.2f'|format(course.price_minor / 100) }} ₽</span>
+  {% endif %}
+  <span class="badge">автор №{{ course.owner_user_id }}</span>
+  <span class="badge">курс №{{ course.course_id }}</span>
+</div>
+
+<h2>Программа курса</h2>
+{% if lessons %}
+  <table>
+    <tr><th style="width:70px">№</th><th>Урок</th><th style="width:150px">Модуль</th>
+        <th style="width:120px">Длительность</th></tr>
+    {% for l in lessons %}
+      <tr>
+        <td>{{ l.lesson_id }}</td>
+        <td>{{ l.title }}</td>
+        <td>модуль {{ l.module_id }}</td>
+        <td>{{ l.duration_min }} мин</td>
+      </tr>
+    {% endfor %}
+  </table>
+{% else %}
+  <div class="empty">В курсе пока нет уроков.</div>
+{% endif %}
+
+<h2>Запись на курс</h2>
+<div class="form-box">
+  <form method="post" action="/ui/enroll">
+    <input type="hidden" name="course_id" value="{{ course.course_id }}">
+    <input type="hidden" name="user_id" value="{{ user.user_id if user else 1 }}">
+    {% if course.price_minor > 0 %}
+      <div class="field">
+        <label for="card_number">Номер карты</label>
+        <input id="card_number" name="card_number" value="4276 5000 1234 5678">
+        <div class="hint">4276 5000 1234 5678 — успешная оплата,
+             4000 0000 0000 0002 — отказ шлюза (альтернативный поток A1).</div>
+      </div>
+    {% endif %}
+    <button class="btn btn-accent" type="submit">
+      {% if course.price_minor == 0 %}Записаться бесплатно{% else %}Оплатить и записаться{% endif %}
+    </button>
+    {% if not user %}<div class="hint">Запись выполняется от пользователя №1 (демонстрационный режим).</div>{% endif %}
+  </form>
+</div>
+
+{% if course.status != 'published' %}
+<h2>Модерация</h2>
+<div class="form-box">
+  <p class="lead" style="margin-bottom:12px">Сценарий UC-10: курс создан в состоянии
+     <code>draft</code> и в каталоге не виден. Публикация переводит его в
+     <code>published</code>.</p>
+  <form method="post" action="/ui/course/{{ course.course_id }}/publish">
+    <button class="btn btn-primary" type="submit">Опубликовать курс</button>
+  </form>
+</div>
+{% else %}
+<p style="margin-top:16px">
+  <a class="btn btn-primary" href="/ui/progress/{{ user.user_id if user else 1 }}/{{ course.course_id }}">
+    Открыть мой прогресс по курсу
+  </a>
+</p>
+{% endif %}
+{% endblock %}

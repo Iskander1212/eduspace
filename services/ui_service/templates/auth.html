@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}{% if mode == 'signup' %}Регистрация{% else %}Вход{% endif %} — EduSpace{% endblock %}
+{% block content %}
+{% if mode == 'signup' %}
+  <h1>Регистрация</h1>
+  <p class="lead">Сценарий UC-02, основная ветка. После регистрации сервис возвращает
+     идентификатор пользователя и роль по умолчанию — <code>student</code>.</p>
+{% else %}
+  <h1>Вход в систему</h1>
+  <p class="lead">Сценарий UC-02. При неверном пароле сервис отвечает кодом 401,
+     при отсутствии учётной записи — 404.</p>
+{% endif %}
+
+{% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+
+<div class="form-box">
+  {% if mode == 'signup' %}
+  <form method="post" action="/ui/signup">
+    <div class="field">
+      <label for="display_name">Отображаемое имя</label>
+      <input id="display_name" name="display_name" value="{{ display_name or '' }}"
+             placeholder="Заманов Искандер" required>
+    </div>
+    <div class="field">
+      <label for="email">Адрес электронной почты</label>
+      <input id="email" name="email" type="text" value="{{ email or '' }}"
+             placeholder="student@eduspace.ru" required>
+    </div>
+    <div class="field">
+      <label for="password">Пароль</label>
+      <input id="password" name="password" type="password" required>
+      <div class="hint">Не менее 6 символов — проверка в User Service.</div>
+    </div>
+    <div class="field">
+      <label for="role">Роль</label>
+      <select id="role" name="role">
+        <option value="student">student — слушатель</option>
+        <option value="teacher">teacher — преподаватель</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" type="submit">Зарегистрироваться</button>
+  </form>
+  {% else %}
+  <form method="post" action="/ui/signin">
+    <div class="field">
+      <label for="email">Адрес электронной почты</label>
+      <input id="email" name="email" type="text" value="{{ email or '' }}"
+             placeholder="student@eduspace.ru" required>
+    </div>
+    <div class="field">
+      <label for="password">Пароль</label>
+      <input id="password" name="password" type="password" required>
+    </div>
+    <button class="btn btn-primary" type="submit">Войти</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
